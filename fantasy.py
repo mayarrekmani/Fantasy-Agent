@@ -124,6 +124,12 @@ W = {
     },
 }
 REPLACEMENT = {"QB": 14.0, "RB": 6.5, "WR": 6.5, "TE": 4.5}
+# Trade analyzer. Dynasty leagues (Sleeper league type 2) also value the next few seasons, aged by position.
+PEAK_AGE = {"QB": 30, "RB": 25, "WR": 27, "TE": 28}       # production holds until this age...
+AGE_DECLINE = {"QB": 0.06, "RB": 0.15, "WR": 0.09, "TE": 0.09}  # ...then drops this share each year
+DYNASTY_YEARS = 3          # future seasons counted in dynasty
+DYNASTY_DISCOUNT = 0.80    # each season further out counts this much less
+FANTASY_LAST_WEEK = 17     # championship week
 INJURY_MULT = {"Questionable": 0.93, "Doubtful": 0.25}
 LONG_TERM = {"IR", "PUP", "Sus"}  # assumed out for the foreseeable future
 OUT_STATUSES = {"Out", "IR", "PUP", "Sus", "NA", "COV"}
@@ -1489,6 +1495,42 @@ def find_buy_low(model, ctx, rosters, mine, users, weeks):
     return res
 
 
+def trade_value(model, sid, meta, dynasty):
+    """Points over replacement level for the rest of this season; in dynasty, plus the next few seasons."""
+    pos = meta.get("position")
+    gid = model.gsis_for(meta, pos)
+    f = model._form(model.games[gid]) if gid else None
+    weekly = f[0] if f else (model._sleeper(sid, model.week) or 0.0)  # rookies: Sleeper's projection
+    repl = REPLACEMENT[pos]
+    weeks_left = max(0, FANTASY_LAST_WEEK - model.week + 1)
+    value = 0.0 if meta.get("injury_status") in LONG_TERM else max(0.0, weekly - repl) * weeks_left
+    if dynasty:
+        # shortcut: young players are valued at today's output with no growth; add a growth curve if rookies look cheap
+        age = meta.get("age") or PEAK_AGE[pos]
+        for y in range(1, DYNASTY_YEARS + 1):
+            aged = weekly * (1 - AGE_DECLINE[pos]) ** max(0, age + y - PEAK_AGE[pos])
+            value += max(0.0, aged - repl) * 17 * DYNASTY_DISCOUNT ** y
+    return value
+
+
+def trade_board(model, ctx, rosters, mine, users, dynasty):
+    """Every rostered skill player in the league with a trade value, grouped by team (yours first)."""
+    db = ctx["players_db"]
+    teams = []
+    for r in sorted(rosters, key=lambda r: r is not mine):
+        players = []
+        for sid in r.get("players") or []:
+            meta = db.get(sid, {})
+            if meta.get("position") in SKILL:
+                players.append({"name": meta_name(meta, sid), "pos": meta["position"],
+                                "team": show_team(norm_team(meta.get("team"))) or "FA",
+                                "value": trade_value(model, sid, meta, dynasty)})
+        players.sort(key=lambda p: -p["value"])
+        teams.append({"owner": "Your team" if r is mine else users.get(r.get("owner_id"), "another team"),
+                      "mine": r is mine, "players": players})
+    return {"dynasty": dynasty, "teams": teams}
+
+
 def run_backtest(ctx, scoring, base_model, roster_sids):
     """Learn from the model's own misses: replay each recent completed week as if it hadn't happened yet,
     compare the projection with what the player actually scored, and turn the misses into small corrections."""
@@ -2034,6 +2076,9 @@ def analyze_league(lg, user_id, ctx):
     except Exception:
         pass
     buy_low = find_buy_low(model, ctx, rosters, mine, users, outlook["weeks"]) if BUY_LOW else []
+    dynasty = (lg.get("settings") or {}).get("type") == 2
+    trade = trade_board(model, ctx, rosters, mine, users, dynasty)
+    log(f"    trade analyzer: {'dynasty' if dynasty else 'redraft'} values")
     outlook["totals"][ctx["week"]] = sum(effective_points(c) for c in chosen.values())
     sell = sorted([p for p in cands if p["sell"]], key=lambda p: -p["sell_score"])[:5]
     for p in sell:
@@ -2043,7 +2088,7 @@ def analyze_league(lg, user_id, ctx):
     st = mine.get("settings") or {}
     record = f"{st.get('wins', 0)}-{st.get('losses', 0)}" + (f"-{st['ties']}" if st.get("ties") else "")
     return {
-        "audit": audit, "outlook": outlook, "waiver": waiver, "buy_low": buy_low, "sell": sell,
+        "audit": audit, "outlook": outlook, "waiver": waiver, "buy_low": buy_low, "sell": sell, "trade": trade,
         "id": str(lg["league_id"]), "name": name, "record": record,
         "teams": lg.get("total_rosters"), "scoring": scoring_label(scoring),
         "slots": slots, "chosen": chosen, "model_chosen": model_chosen, "calls": calls,
@@ -2147,6 +2192,12 @@ h1,h2,h3,h4{font-family:var(--head);margin:0;line-height:1.08}
 .trade li{margin:.5rem 0}
 .trade ul{margin:.2rem 0;font-size:.92rem;color:var(--ink-2);font-style:italic}
 .sub-title{font:800 1.15rem/1.2 var(--head);margin:1.2rem 0 .2rem}
+.ta{display:grid;grid-template-columns:1fr 1fr;gap:.6rem 1.4rem;max-width:52rem}
+.ta label{font:700 .95rem/1.2 var(--head)}
+.ta select{display:block;width:100%;margin-top:.3rem;font:400 .9rem/1.4 var(--text);background:var(--paper);
+  color:var(--ink);border:1px solid var(--ink)}
+.ta-out{grid-column:1/-1;margin:0;font:700 1.05rem/1.4 var(--head)}
+@media (max-width:820px){.ta{grid-template-columns:1fr}}
 .why{margin-top:.8rem;background:var(--panel);padding:.1rem .9rem}
 .why summary{cursor:pointer;padding:.55rem 0;font:700 .95rem/1.2 var(--head)}
 .why p{margin:.2rem 0 .7rem;font-size:.93rem}
@@ -2232,6 +2283,15 @@ tabs.forEach((t,i)=>{
 });
 const want=location.hash.slice(1);
 show(tabs.some(t=>t.dataset.target===want)?want:tabs[0].dataset.target,false);
+document.addEventListener('change',e=>{  // trade analyzer; delegated so panels added later work too
+  const ta=e.target.closest('.ta');if(!ta)return;
+  const [give,get]=ta.querySelectorAll('select'),out=ta.querySelector('.ta-out');
+  const sum=s=>[...s.selectedOptions].reduce((t,o)=>t+Number(o.dataset.v),0);
+  if(!give.selectedOptions.length||!get.selectedOptions.length){out.textContent='Pick players on both sides.';return;}
+  const a=sum(give),b=sum(get),d=b-a;
+  out.textContent=`You give ${a}, you get ${b}. `+(Math.abs(d)<=0.1*Math.max(a,b,1)?'About even.':
+    d>0?`You win this trade by ${d}.`:`You lose this trade by ${-d}.`);
+});
 """
 
 HEADSHOT = "https://sleepercdn.com/content/nfl/players/thumb/{sid}.jpg"
@@ -2585,7 +2645,24 @@ def trade_html(L):
                     f'<ul class="trade">{items}</ul>')
         else:
             out += '<p class="note">No clear buy-low targets on other rosters right now.</p>'
-    return out
+    return out + analyzer_html(L["trade"])
+
+
+def analyzer_html(T):
+    def opts(team):
+        return "".join(f'<option data-v="{p["value"]:.0f}">{esc(p["name"])} ({esc(p["pos"])}, {esc(p["team"])}) '
+                       f'{p["value"]:.0f}</option>' for p in team["players"])
+    mine = next((t for t in T["teams"] if t["mine"]), {"players": []})
+    others = "".join(f'<optgroup label="{esc(t["owner"])}">{opts(t)}</optgroup>' for t in T["teams"] if not t["mine"])
+    basis = (f"Dynasty league: values count the rest of this season plus the next {DYNASTY_YEARS} seasons, "
+             "with older players losing value as they age (running backs fastest)."
+             if T["dynasty"] else "Redraft league: values count only the rest of this season.")
+    return ('<h4 class="sub-title">Trade analyzer</h4>'
+            f'<p class="legend">{basis} A value is the points a player should score above a waiver-level '
+            'player at his position. Hold Ctrl (or Cmd) to pick several players.</p>'
+            '<div class="ta"><label>You give<select multiple size="8">' + opts(mine) + '</select></label>'
+            f'<label>You get<select multiple size="8">{others}</select></label>'
+            '<p class="ta-out" aria-live="polite">Pick players on both sides.</p></div>')
 
 
 def locked_note(L):

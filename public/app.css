@@ -83,6 +83,12 @@ h1,h2,h3,h4{font-family:var(--head);margin:0;line-height:1.08}
 .trade li{margin:.5rem 0}
 .trade ul{margin:.2rem 0;font-size:.92rem;color:var(--ink-2);font-style:italic}
 .sub-title{font:800 1.15rem/1.2 var(--head);margin:1.2rem 0 .2rem}
+.ta{display:grid;grid-template-columns:1fr 1fr;gap:.6rem 1.4rem;max-width:52rem}
+.ta label{font:700 .95rem/1.2 var(--head)}
+.ta select{display:block;width:100%;margin-top:.3rem;font:400 .9rem/1.4 var(--text);background:var(--paper);
+  color:var(--ink);border:1px solid var(--ink)}
+.ta-out{grid-column:1/-1;margin:0;font:700 1.05rem/1.4 var(--head)}
+@media (max-width:820px){.ta{grid-template-columns:1fr}}
 .why{margin-top:.8rem;background:var(--panel);padding:.1rem .9rem}
 .why summary{cursor:pointer;padding:.55rem 0;font:700 .95rem/1.2 var(--head)}
 .why p{margin:.2rem 0 .7rem;font-size:.93rem}

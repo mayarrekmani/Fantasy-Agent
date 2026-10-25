@@ -112,6 +112,17 @@
     }
   }
 
+  // Trade analyzer (same logic as JS in fantasy.py); delegated because panels arrive after page load
+  document.addEventListener('change', (e) => {
+    const ta = e.target.closest('.ta'); if (!ta) return;
+    const [give, get] = ta.querySelectorAll('select'), out = ta.querySelector('.ta-out');
+    const sum = (s) => [...s.selectedOptions].reduce((t, o) => t + Number(o.dataset.v), 0);
+    if (!give.selectedOptions.length || !get.selectedOptions.length) { out.textContent = 'Pick players on both sides.'; return; }
+    const a = sum(give), b = sum(get), d = b - a;
+    out.textContent = 'You give ' + a + ', you get ' + b + '. ' + (Math.abs(d) <= 0.1 * Math.max(a, b, 1) ? 'About even.'
+      : d > 0 ? 'You win this trade by ' + d + '.' : 'You lose this trade by ' + -d + '.');
+  });
+
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const username = $('#username').value.trim();
