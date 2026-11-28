@@ -2192,11 +2192,35 @@ h1,h2,h3,h4{font-family:var(--head);margin:0;line-height:1.08}
 .trade li{margin:.5rem 0}
 .trade ul{margin:.2rem 0;font-size:.92rem;color:var(--ink-2);font-style:italic}
 .sub-title{font:800 1.15rem/1.2 var(--head);margin:1.2rem 0 .2rem}
-.ta{display:grid;grid-template-columns:1fr 1fr;gap:.6rem 1.4rem;max-width:52rem}
-.ta label{font:700 .95rem/1.2 var(--head)}
-.ta select{display:block;width:100%;margin-top:.3rem;font:400 .9rem/1.4 var(--text);background:var(--paper);
-  color:var(--ink);border:1px solid var(--ink)}
-.ta-out{grid-column:1/-1;margin:0;font:700 1.05rem/1.4 var(--head)}
+.ta{display:grid;grid-template-columns:1fr 1fr;gap:1rem 1.4rem;max-width:52rem}
+.ta-side{border:0;border-top:3px solid var(--ink);margin:0;padding:.3rem 0 0;min-width:0}
+.ta-side legend{font:800 1.05rem/1.2 var(--head);padding:0 .5rem 0 0}
+.ta-list{max-height:20rem;overflow-y:auto;border-bottom:1px solid var(--ink)}
+.ta-team{margin:.7rem 0 .1rem;font:italic 400 .82rem/1 var(--text);color:var(--ink-2)}
+.ta-row{display:grid;grid-template-columns:auto 1fr auto auto;gap:.6rem;align-items:center;padding:.4rem .2rem;
+  border-bottom:1px solid var(--hair);cursor:pointer;font-size:.95rem}
+.ta-row:has(input:checked){background:var(--panel)}
+.ta-row:focus-within{outline:3px solid var(--red);outline-offset:-3px}
+.ta-row input{accent-color:var(--ink);margin:0}
+.ta-row .nm{font:700 .98rem/1.2 var(--head);overflow-wrap:anywhere}
+.ta-row .mt{font-size:.8rem;font-style:italic;color:var(--ink-2);white-space:nowrap}
+.ta-row .v{font:800 1.05rem/1 var(--head);text-align:right;min-width:2.6rem}
+.ta-out{grid-column:1/-1;margin:0;padding:.8rem 1rem;background:var(--panel);border-top:3px solid var(--ink);
+  font:700 1.05rem/1.4 var(--head)}
+.ta-out.win{border-top-color:var(--green)}.ta-out.lose{border-top-color:var(--red)}
+.ts{max-width:52rem}
+.ts label{font:700 .95rem/1.2 var(--head)}
+.ts select{display:block;width:100%;max-width:26rem;margin-top:.3rem;padding:.45rem .5rem;font:400 .95rem/1.4 var(--text);
+  background:var(--paper);color:var(--ink);border:1px solid var(--ink);border-radius:0}
+.ts-out{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:0 1.4rem;margin-top:.6rem}
+.ts-out:empty{display:none}
+.offer{padding:.7rem 0 1rem;border-top:3px solid var(--ink);border-bottom:1px solid var(--hair)}
+.offer.aggr{border-top-color:var(--red)}.offer.guar{border-top-color:var(--green)}
+.offer h5{margin:0;font:800 1.15rem/1.2 var(--head)}
+.offer p{margin:.25rem 0;font-size:.9rem}
+.offer ul{margin:.3rem 0 .6rem;padding-left:1.1rem;font-family:var(--head);font-weight:700}
+.offer button{font:700 .9rem/1 var(--head);background:var(--ink);color:var(--paper);border:0;padding:.55rem .9rem;cursor:pointer}
+.offer button:focus-visible,.ts select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 @media (max-width:820px){.ta{grid-template-columns:1fr}}
 .why{margin-top:.8rem;background:var(--panel);padding:.1rem .9rem}
 .why summary{cursor:pointer;padding:.55rem 0;font:700 .95rem/1.2 var(--head)}
@@ -2265,6 +2289,71 @@ details.call p{margin:.2rem 0 .8rem}
 @media print{.js .panel[hidden]{display:block}.tabs{display:none}}
 """
 
+TRADE_JS = r"""
+// Trade analyzer and trade suggestions. Delegated, so panels added after page load (the website) work too.
+(function(){
+const R=0.8;  // each extra asset on a side counts this much of the one before it
+const pkg=vs=>[...vs].sort((a,b)=>b-a).reduce((t,v,k)=>t+v*R**k,0);
+const boxes=(w,side)=>[...w.querySelectorAll('.ta-side[data-side='+side+'] input')];
+const nm=i=>i.closest('.ta-row').querySelector('.nm').textContent;
+function verdict(w){
+  const out=w.querySelector('.ta-out');
+  const g=boxes(w,'give').filter(i=>i.checked).map(i=>+i.dataset.v),r=boxes(w,'get').filter(i=>i.checked).map(i=>+i.dataset.v);
+  out.className='ta-out';
+  if(!g.length||!r.length){out.textContent='Tick players on both sides.';return;}
+  const a=Math.round(pkg(g)),b=Math.round(pkg(r)),d=b-a,even=Math.abs(d)<=0.1*Math.max(a,b,1);
+  if(!even)out.classList.add(d>0?'win':'lose');
+  out.textContent='You give '+a+', you get '+b+'. '+(even?'About even.':d>0?'You win this trade by '+d+'.':'You lose this trade by '+(-d)+'.');
+}
+const OFFERS=[
+  ['aggr','Aggressive',0.85,'Less than he is worth. They may say no, but you keep more.',r=>r>=0.75&&r<0.95],
+  ['fair','Fair',1.0,'About equal value on both sides.',r=>r>=0.9&&r<=1.1],
+  ['guar','Guarantee',1.15,'A small overpay so it is hard to turn down.',r=>r>=1.12&&r<=1.35]];
+function suggest(w){
+  const sel=w.querySelector('.ts select'),out=w.querySelector('.ts-out');
+  const target=boxes(w,'get').find(i=>i.dataset.k===sel.value);
+  out.replaceChildren();
+  if(!target)return;
+  const T=+target.dataset.v;
+  // shortcut: offers use your 15 most valuable players, up to 3 at a time; widen if offers look thin
+  const mine=boxes(w,'give').filter(i=>+i.dataset.v>0).sort((a,b)=>b.dataset.v-a.dataset.v).slice(0,15),combos=[];
+  for(let i=0;i<mine.length;i++){combos.push([mine[i]]);
+    for(let j=i+1;j<mine.length;j++){combos.push([mine[i],mine[j]]);
+      for(let k=j+1;k<mine.length;k++)combos.push([mine[i],mine[j],mine[k]]);}}
+  const val=c=>pkg(c.map(i=>+i.dataset.v));
+  for(const [cls,name,share,blurb,fits] of OFFERS){
+    const goal=T*share,best=combos.filter(c=>fits(val(c)/T))
+      .sort((x,y)=>x.length-y.length||Math.abs(val(x)-goal)-Math.abs(val(y)-goal))[0];  // fewest players, then closest
+    const card=document.createElement('div');card.className='offer '+cls;
+    const h=document.createElement('h5');h.textContent=name;
+    const p=document.createElement('p');p.className='note';p.textContent=blurb;
+    card.append(h,p);
+    if(!best){const n=document.createElement('p');n.textContent='Nothing on your roster fits this offer.';card.append(n);}
+    else{
+      const ul=document.createElement('ul');
+      for(const i of best){const li=document.createElement('li');li.textContent=nm(i)+' ('+i.dataset.v+')';ul.append(li);}
+      const v=document.createElement('p');
+      v.textContent='You give '+Math.round(val(best))+' for '+Math.round(T)+' ('+Math.round(val(best)/T*100)+'% of his value).';
+      const b=document.createElement('button');b.type='button';b.textContent='Load into the analyzer';
+      b.dataset.give=best.map(i=>i.dataset.k).join(' ');b.dataset.get=target.dataset.k;
+      card.append(ul,v,b);
+    }
+    out.append(card);
+  }
+}
+document.addEventListener('change',e=>{
+  const w=e.target.closest('.ta-wrap');if(!w)return;
+  if(e.target.closest('.ts'))suggest(w);else verdict(w);
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('.offer button');if(!b)return;
+  const w=b.closest('.ta-wrap'),want=new Set([...b.dataset.give.split(' '),b.dataset.get]);
+  for(const i of [...boxes(w,'give'),...boxes(w,'get')])i.checked=want.has(i.dataset.k);
+  verdict(w);w.querySelector('.ta').scrollIntoView({behavior:'smooth',block:'nearest'});
+});
+})();
+"""
+
 JS = """
 document.documentElement.classList.add('js');
 const tabs=[...document.querySelectorAll('[role=tab]')];
@@ -2283,15 +2372,6 @@ tabs.forEach((t,i)=>{
 });
 const want=location.hash.slice(1);
 show(tabs.some(t=>t.dataset.target===want)?want:tabs[0].dataset.target,false);
-document.addEventListener('change',e=>{  // trade analyzer; delegated so panels added later work too
-  const ta=e.target.closest('.ta');if(!ta)return;
-  const [give,get]=ta.querySelectorAll('select'),out=ta.querySelector('.ta-out');
-  const sum=s=>[...s.selectedOptions].reduce((t,o)=>t+Number(o.dataset.v),0);
-  if(!give.selectedOptions.length||!get.selectedOptions.length){out.textContent='Pick players on both sides.';return;}
-  const a=sum(give),b=sum(get),d=b-a;
-  out.textContent=`You give ${a}, you get ${b}. `+(Math.abs(d)<=0.1*Math.max(a,b,1)?'About even.':
-    d>0?`You win this trade by ${d}.`:`You lose this trade by ${-d}.`);
-});
 """
 
 HEADSHOT = "https://sleepercdn.com/content/nfl/players/thumb/{sid}.jpg"
@@ -2649,20 +2729,39 @@ def trade_html(L):
 
 
 def analyzer_html(T):
-    def opts(team):
-        return "".join(f'<option data-v="{p["value"]:.0f}">{esc(p["name"])} ({esc(p["pos"])}, {esc(p["team"])}) '
-                       f'{p["value"]:.0f}</option>' for p in team["players"])
+    keys = iter(range(10**6))  # one key per player, shared by the checkboxes and the suggestion list
+
+    def rows(players):
+        out = ""
+        for p in players:
+            p["k"] = f"p{next(keys)}"
+            out += (f'<label class="ta-row"><input type="checkbox" data-k="{p["k"]}" data-v="{p["value"]:.0f}">'
+                    f'<span class="nm">{esc(p["name"])}</span><span class="mt">{esc(p["pos"])}, {esc(p["team"])}</span>'
+                    f'<span class="v">{p["value"]:.0f}</span></label>')
+        return out
     mine = next((t for t in T["teams"] if t["mine"]), {"players": []})
-    others = "".join(f'<optgroup label="{esc(t["owner"])}">{opts(t)}</optgroup>' for t in T["teams"] if not t["mine"])
+    others = [t for t in T["teams"] if not t["mine"]]
+    give = rows(mine["players"])
+    get = "".join(f'<p class="ta-team">{esc(t["owner"])}</p>{rows(t["players"])}' for t in others)
+    opts = "".join(f'<optgroup label="{esc(t["owner"])}">' + "".join(
+        f'<option value="{p["k"]}">{esc(p["name"])} ({esc(p["pos"])}, {esc(p["team"])}) {p["value"]:.0f}</option>'
+        for p in t["players"] if round(p["value"]) > 0) + '</optgroup>' for t in others)
     basis = (f"Dynasty league: values count the rest of this season plus the next {DYNASTY_YEARS} seasons, "
              "with older players losing value as they age (running backs fastest)."
              if T["dynasty"] else "Redraft league: values count only the rest of this season.")
-    return ('<h4 class="sub-title">Trade analyzer</h4>'
+    return ('<div class="ta-wrap"><h4 class="sub-title">Trade analyzer</h4>'
             f'<p class="legend">{basis} A value is the points a player should score above a waiver-level '
-            'player at his position. Hold Ctrl (or Cmd) to pick several players.</p>'
-            '<div class="ta"><label>You give<select multiple size="8">' + opts(mine) + '</select></label>'
-            f'<label>You get<select multiple size="8">{others}</select></label>'
-            '<p class="ta-out" aria-live="polite">Pick players on both sides.</p></div>')
+            'player at his position. On each side the best player counts in full and each extra one counts 80% of '
+            'the one before, so three average players do not add up to one star.</p>'
+            '<div class="ta"><fieldset class="ta-side" data-side="give"><legend>You give</legend>'
+            f'<div class="ta-list">{give}</div></fieldset>'
+            f'<fieldset class="ta-side" data-side="get"><legend>You get</legend><div class="ta-list">{get}</div></fieldset>'
+            '<p class="ta-out" aria-live="polite">Tick players on both sides.</p></div>'
+            '<h4 class="sub-title">Suggest a trade</h4>'
+            '<p class="legend">Pick a player you want. Three offers are built from your roster: aggressive (about '
+            '85% of his value), fair (about even) and guarantee (about 115%, so it is hard to refuse).</p>'
+            '<div class="ts"><label>Player you want<select><option value="">Choose a player</option>'
+            f'{opts}</select></label><div class="ts-out" aria-live="polite"></div></div></div>')
 
 
 def locked_note(L):
@@ -2880,7 +2979,7 @@ def render_page(leagues, season, week):
         f'<p class="lede-note">Recommended starters for every active league, built from your Sleeper rosters, '
         f'nflverse stats and Vegas lines.</p>'
         f'<div class="tabs" role="tablist" aria-label="Leagues">{"".join(tabs)}</div>'
-        f'{"".join(panels)}{method}</div><script>{JS}</script></body></html>'
+        f'{"".join(panels)}{method}</div><script>{JS}{TRADE_JS}</script></body></html>'
     )
 
 
