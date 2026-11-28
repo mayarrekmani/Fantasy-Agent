@@ -10,7 +10,7 @@ Claude also checks the latest news and makes the final lineup call.
 ## What is in this folder
 
 ```
-public/            the website (index.html, app.js, site.css, app.css)
+public/            the website (index.html, app.js, site.css, app.css, trade.js)
 api/leagues.py     GET /api/leagues?username=...      lists the user's leagues (fast)
 api/lineup.py      GET /api/lineup?username=&league_id=   analyzes one league (the slow call)
 lib/               shared server helpers (validation, rate limits, key handling)
@@ -107,7 +107,7 @@ top of the file and are starting guesses to tune.
 
 ## Changing how it looks or works
 
-- Styles for the results live in `fantasy.py` (the `CSS` block). After editing, run `python scripts/build_css.py`
+- Styles for the results live in `fantasy.py` (the `CSS` block), and the trade analyzer script in `TRADE_JS`. After editing either, run `python scripts/build_css.py`
   to refresh `public/app.css`, then commit both files.
 - All model weights are in the `W` dictionary near the top of `fantasy.py`.
 - To run it as before on your own computer, set `SLEEPER_USERNAME` at the top of `fantasy.py` and run `python fantasy.py`.

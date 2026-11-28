@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate public/app.css from the engine's stylesheet. Run this after changing CSS in fantasy.py:
+"""Regenerate public/app.css and public/trade.js from the engine. Run this after changing CSS or TRADE_JS in fantasy.py:
 
     python scripts/build_css.py
 """
@@ -14,3 +14,7 @@ out = os.path.join(ROOT, "public", "app.css")
 with open(out, "w", encoding="utf-8") as f:
     f.write(fantasy.CSS.strip() + "\n")
 print(f"wrote {out}")
+js = os.path.join(ROOT, "public", "trade.js")
+with open(js, "w", encoding="utf-8") as f:
+    f.write(fantasy.TRADE_JS.strip() + "\n")
+print(f"wrote {js}")
