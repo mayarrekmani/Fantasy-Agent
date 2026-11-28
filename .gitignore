@@ -9,6 +9,7 @@ ANTHROPIC_API_KEY.txt
 # generated / local
 cache/
 lineups.html
+dynasty.html
 __pycache__/
 *.pyc
 .vercel/
