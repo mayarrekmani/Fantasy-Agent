@@ -87,6 +87,24 @@ while it runs, and never stored or logged.
   switches above. If the feeds fail, the app still works with the model's own numbers and says so on the page.
 - Nothing here is betting or financial advice. Projections are estimates.
 
+## Dynasty trade and league strength tool
+
+`dynasty.py` blends open dynasty values (DynastyProcess and FantasyCalc, joined on Sleeper ID) into one 0-100
+number per player, scores a trade against it, and ranks every team in your Sleeper dynasty league at WR1-WR3,
+RB1-RB3, TE1-TE3 and QB1-QB3 with ranks and z-scores. It prints to the console and writes `dynasty.html` in the
+same style as `lineups.html`.
+
+```
+python dynasty.py                                              league slot tables
+python dynasty.py --give "Ja'Marr Chase" --get "Bijan Robinson" "2027 1st"
+python dynasty.py --mode rebuild --give "Derrick Henry" --get "2027 1st"
+python dynasty.py --check                                      self test and data checks
+```
+
+The league (superflex or 1QB, PPR) is read from Sleeper, and the source columns follow it. Values older than
+7 days are refused. All weights (`SOURCE_WEIGHTS`, `PACKAGE_R`, `TIMELINE_H`, `LAMBDA`, `SLOT_WEIGHTS`) are at the
+top of the file and are starting guesses to tune.
+
 ## Changing how it looks or works
 
 - Styles for the results live in `fantasy.py` (the `CSS` block). After editing, run `python scripts/build_css.py`
